@@ -64,7 +64,7 @@
       <button data-nav="subject_toan" onclick="openMathFolders()" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors">
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
         <span>Luyện đề Toán</span>
-        <span class="ml-auto text-[11px] bg-blue-100 text-blue-700 font-semibold px-2 py-0.5 rounded-full">309</span>
+        <span class="ml-auto text-[11px] bg-blue-100 text-blue-700 font-semibold px-2 py-0.5 rounded-full">330</span>
       </button>
       <button data-nav="subject_ly" onclick="openPhysicsFolders()" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors">
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
@@ -93,7 +93,7 @@
       </button>
       <button data-nav="review" onclick="switchView('review')" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors">
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
-        <span>Câu sai & Đánh dấu</span>
+        <span>Luyện tập tổng hợp</span>
         <span id="reviewCountBadge" class="ml-auto text-[11px] bg-slate-100 text-slate-600 font-semibold px-2 py-0.5 rounded-full">0</span>
       </button>
       <button data-nav="stats" onclick="switchView('stats')" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors">
@@ -104,7 +104,7 @@
 
     <div class="p-4 border-t border-slate-100 space-y-2.5">
       <div class="bg-blue-50/80 border border-blue-100 rounded-xl p-3">
-        <p class="text-xs font-semibold text-blue-900">Tiến độ tổng (5 môn)</p>
+        <p class="text-xs font-semibold text-blue-900">Tiến độ tổng (6 môn)</p>
         <div class="mt-1.5 flex items-center justify-between text-[11px] text-blue-700">
           <span id="sidebarDoneText">0/199 câu</span>
           <span id="sidebarPctText" class="font-semibold">0%</span>
@@ -18320,6 +18320,19 @@
     const STORAGE_KEY_V2 = 'on_thi_hk1_state_v2';
     const STORAGE_KEY_V1 = 'on_thi_hk1_state_v1';
 
+    const DEFAULT_EXAM_SCHEDULE = {
+      toan: { name: 'Toán', examDate: '2026-12-16T07:30:00+07:00', sessionLabel: 'Thứ 4, 16/12 (Sáng)' },
+      su:   { name: 'Lịch Sử', examDate: '2026-12-16T07:30:00+07:00', sessionLabel: 'Thứ 4, 16/12 (Sáng)' },
+      hoa:  { name: 'Hoá Học', examDate: '2026-12-16T07:30:00+07:00', sessionLabel: 'Thứ 4, 16/12 (Sáng)' },
+      anh:  { name: 'Tiếng Anh', examDate: '2026-12-17T13:30:00+07:00', sessionLabel: 'Thứ 5, 17/12 (Chiều)' },
+      dia:  { name: 'Địa Lí', examDate: '2026-12-17T13:30:00+07:00', sessionLabel: 'Thứ 5, 17/12 (Chiều)' },
+      ly:   { name: 'Vật Lý', examDate: '2026-12-21T13:30:00+07:00', sessionLabel: 'Thứ 2, 21/12 (Chiều)' }
+    };
+
+    function cloneDefaultSchedule() {
+      return JSON.parse(JSON.stringify(DEFAULT_EXAM_SCHEDULE));
+    }
+
     function createEmptySubjectProgress() {
       return {
         tab: 'mc',
@@ -18336,6 +18349,7 @@
         flaggedTf: {},
         flaggedSa: {},
         essayRevealed: {},
+        wrongCounts: { mc: {}, tf: {}, sa: {} },
         examSubmitted: false,
         examAttemptRecorded: false,
         attempts: []
@@ -18350,6 +18364,9 @@
       searchQuery: '',
       examSecondsLeft: 45 * 60,
       examRunning: false,
+      reviewFilterSubject: 'all',
+      reviewFilterMode: 'all',
+      examSchedule: cloneDefaultSchedule(),
       progress: {
         su: createEmptySubjectProgress(),
         dia: createEmptySubjectProgress(),
@@ -18392,12 +18409,41 @@
         activeSubject: state.activeSubject,
         instantCheck: state.instantCheck,
         scrollMode: state.scrollMode,
+        examSchedule: state.examSchedule,
         progress: state.progress
       };
     }
 
+    function ensureWrongCounts(subId, prog) {
+      if (!prog.wrongCounts || typeof prog.wrongCounts !== 'object') {
+        prog.wrongCounts = { mc: {}, tf: {}, sa: {} };
+      }
+      if (!prog.wrongCounts.mc) prog.wrongCounts.mc = {};
+      if (!prog.wrongCounts.tf) prog.wrongCounts.tf = {};
+      if (!prog.wrongCounts.sa) prog.wrongCounts.sa = {};
+      const hasAny = Object.keys(prog.wrongCounts.mc).length || Object.keys(prog.wrongCounts.tf).length || Object.keys(prog.wrongCounts.sa).length;
+      if (!hasAny && Array.isArray(prog.attempts) && prog.attempts.length > 0) {
+        prog.attempts.forEach(att => {
+          (att.wrongItems || []).forEach(w => {
+            if (w.type && w.qId !== undefined) {
+              prog.wrongCounts[w.type][w.qId] = (prog.wrongCounts[w.type][w.qId] || 0) + 1;
+            }
+          });
+        });
+      }
+    }
+
     function applyPersistPayload(parsed) {
       if (!parsed || typeof parsed !== 'object') return;
+      if (parsed.examSchedule && typeof parsed.examSchedule === 'object') {
+        const base = cloneDefaultSchedule();
+        Object.keys(base).forEach(k => {
+          if (parsed.examSchedule[k] && parsed.examSchedule[k].examDate) {
+            base[k] = { ...base[k], ...parsed.examSchedule[k] };
+          }
+        });
+        state.examSchedule = base;
+      }
       if (parsed.progress) {
         state.view = parsed.view || 'dashboard';
         state.activeSubject = parsed.activeSubject || 'su';
@@ -18406,6 +18452,7 @@
         ALL_DATASET_IDS.forEach(id => {
           const merged = { ...createEmptySubjectProgress(), ...(parsed.progress[id] || {}) };
           if (!Array.isArray(merged.attempts)) merged.attempts = [];
+          ensureWrongCounts(id, merged);
           state.progress[id] = merged;
         });
       } else if (parsed.mcAnswers) {
@@ -18644,11 +18691,16 @@
 
       const doneTotal = mcDone + tfDone + saDone + essayDone;
       const pct = totalQuestions > 0 ? Math.round((doneTotal / totalQuestions) * 100) : 0;
+      const wc = prog.wrongCounts || { mc: {}, tf: {}, sa: {} };
+      const everWrongMc = Object.keys(wc.mc || {}).filter(k => wc.mc[k] > 0);
+      const everWrongTf = Object.keys(wc.tf || {}).filter(k => wc.tf[k] > 0);
+      const everWrongSa = Object.keys(wc.sa || {}).filter(k => wc.sa[k] > 0);
       const reviewItems = new Set([
         ...mcWrongIds.map(i => `mc_${i}`), ...tfWrongIds.map(i => `tf_${i}`), ...saWrongIds.map(i => `sa_${i}`),
-        ...Object.keys(prog.flaggedMc).filter(k => prog.flaggedMc[k]).map(i => `mc_${i}`),
-        ...Object.keys(prog.flaggedTf).filter(k => prog.flaggedTf[k]).map(i => `tf_${i}`),
-        ...Object.keys(prog.flaggedSa).filter(k => prog.flaggedSa[k]).map(i => `sa_${i}`)
+        ...everWrongMc.map(i => `mc_${i}`), ...everWrongTf.map(i => `tf_${i}`), ...everWrongSa.map(i => `sa_${i}`),
+        ...Object.keys(prog.flaggedMc || {}).filter(k => prog.flaggedMc[k]).map(i => `mc_${i}`),
+        ...Object.keys(prog.flaggedTf || {}).filter(k => prog.flaggedTf[k]).map(i => `tf_${i}`),
+        ...Object.keys(prog.flaggedSa || {}).filter(k => prog.flaggedSa[k]).map(i => `sa_${i}`)
       ]);
 
       return { totalMc: mcList.length, totalTf: tfList.length, totalSa: saList.length, totalEssay: essayList.length, totalQuestions, mcDone, mcCorrect, mcWrongIds, tfDone, tfStmtCorrect, tfStmtTotal, tfWrongIds, saDone, saCorrect, saWrongIds, doneTotal, pct, reviewCount: reviewItems.size };
@@ -18698,7 +18750,7 @@
       else if (state.view === 'math_folders') pageTitle = 'Thư mục Đề Toán';
       else if (state.view === 'chem_folders') pageTitle = 'Thư mục Đề Hoá Học';
       else if (state.view === 'english_folders') pageTitle = 'Thư mục Ôn Tập Tiếng Anh';
-      else if (state.view === 'review') pageTitle = 'Ôn lại câu sai & Đánh dấu';
+      else if (state.view === 'review') pageTitle = 'Luyện tập tổng hợp (Câu sai & Đánh dấu)';
       else if (state.view === 'stats') pageTitle = 'Thống kê kết quả học tập';
       else if (state.view === 'subject') {
         if (state.activeSubject === 'su') pageTitle = 'Luyện đề Môn Lịch Sử';
@@ -18724,65 +18776,380 @@
       renderAll();
     }
 
+    function getSubjectGroupKey(subId) {
+      if (subId === 'toan' || MATH_IDS.includes(subId)) return 'toan';
+      if (subId === 'ly' || PHYSICS_IDS.includes(subId)) return 'ly';
+      if (subId === 'hoa' || CHEM_IDS.includes(subId)) return 'hoa';
+      if (subId === 'anh' || ENGLISH_IDS.includes(subId)) return 'anh';
+      if (subId === 'su') return 'su';
+      return 'dia';
+    }
+
+    function getGroupDatasetIds(groupKey) {
+      if (groupKey === 'toan') return MATH_IDS;
+      if (groupKey === 'ly') return PHYSICS_IDS;
+      if (groupKey === 'hoa') return CHEM_IDS;
+      if (groupKey === 'anh') return ENGLISH_IDS;
+      return [groupKey];
+    }
+
+    function getSafeDeadlineMs(examIso) {
+      const d = new Date(examIso);
+      if (isNaN(d.getTime())) return Date.now();
+      const safe = new Date(d.getTime());
+      safe.setDate(safe.getDate() - 1);
+      safe.setHours(23, 59, 59, 999);
+      return safe.getTime();
+    }
+
+    function formatCountdownShort(ms) {
+      if (ms <= 0) return 'Đã đến hạn';
+      const totalSec = Math.floor(ms / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hrs = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      if (days > 0) return `${days} ngày ${hrs} giờ ${mins}p`;
+      const secs = totalSec % 60;
+      return `${hrs} giờ ${String(mins).padStart(2, '0')}p ${String(secs).padStart(2, '0')}s`;
+    }
+
+    function formatDateViShort(ms) {
+      const d = new Date(ms);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      return `${dd}/${mm}`;
+    }
+
+    function getScheduleUrgency(groupKey) {
+      const sch = (state.examSchedule && state.examSchedule[groupKey]) || DEFAULT_EXAM_SCHEDULE[groupKey];
+      const examMs = new Date(sch.examDate).getTime();
+      const safeMs = getSafeDeadlineMs(sch.examDate);
+      const now = Date.now();
+      const msToExam = examMs - now;
+      const msToSafe = safeMs - now;
+      const st = (groupKey === 'su' || groupKey === 'dia') ? getSubjectStats(groupKey) : getGroupCombinedStats(getGroupDatasetIds(groupKey));
+      const pct = st.pct;
+      const remaining = Math.max(0, st.totalQuestions - st.doneTotal);
+      const daysLeftToSafe = msToSafe / 86400000;
+      const idealPct = msToSafe <= 0 ? 100 : Math.min(100, Math.max(15, Math.round((1 - Math.min(daysLeftToSafe, 5) / 5) * 100)));
+      const effectiveDays = Math.max(1, Math.ceil(Math.max(0, daysLeftToSafe)));
+      const neededPerDay = remaining > 0 ? Math.ceil(remaining / effectiveDays) : 0;
+      const safeDateStr = formatDateViShort(safeMs);
+
+      let level = 'blue', badgeText = 'Đúng tiến độ', urgencyMsg = '';
+      if (pct >= 100) {
+        level = 'emerald';
+        badgeText = 'Đạt mốc an toàn 100%';
+        urgencyMsg = `Tuyệt vời! Bạn đã hoàn thành 100% trước mốc an toàn (${safeDateStr}).`;
+      } else if (msToExam <= 0) {
+        level = 'slate';
+        badgeText = 'Đã qua giờ thi';
+        urgencyMsg = `Đã hoàn thành ${pct}% (${st.doneTotal}/${st.totalQuestions} câu).`;
+      } else if (msToSafe <= 0) {
+        level = 'red';
+        badgeText = 'QUÁ MỐC AN TOÀN 100%';
+        urgencyMsg = `Đã qua mốc an toàn (${safeDateStr})! Cần hoàn thành gấp ${remaining} câu còn lại (${100 - pct}%) trước giờ thi!`;
+      } else if (daysLeftToSafe <= 2.2) {
+        level = 'red';
+        badgeText = 'KHẨN CẤP • SẮP THI';
+        urgencyMsg = `Mốc an toàn 100%: 23:59 ngày ${safeDateStr}. Còn ${remaining} câu (${100 - pct}%) — cần làm ~${neededPerDay} câu/ngày để kịp 100%!`;
+      } else if (pct < idealPct) {
+        level = 'amber';
+        badgeText = 'CHẬM TIẾN ĐỘ';
+        urgencyMsg = `Mục tiêu hôm nay ~${idealPct}% (hiện ${pct}%). Cần làm ~${neededPerDay} câu/ngày để đạt 100% trước ${safeDateStr}.`;
+      } else {
+        level = 'blue';
+        badgeText = 'ĐÚNG TIẾN ĐỘ';
+        urgencyMsg = `Còn ${remaining} câu để đạt 100% trước mốc an toàn ${safeDateStr} (~${neededPerDay} câu/ngày).`;
+      }
+
+      return {
+        groupKey,
+        name: sch.name,
+        examDate: sch.examDate,
+        sessionLabel: sch.sessionLabel,
+        examMs,
+        safeMs,
+        safeDateStr,
+        msToExam,
+        msToSafe,
+        pct,
+        idealPct,
+        totalQuestions: st.totalQuestions,
+        doneTotal: st.doneTotal,
+        remaining,
+        neededPerDay,
+        level,
+        badgeText,
+        urgencyMsg
+      };
+    }
+
+    function renderUrgencyStrip(groupKey, extraBtnHtml = '') {
+      const u = getScheduleUrgency(groupKey);
+      const mSum = getSubjectGroupMistakeSummary(groupKey);
+      const palette = {
+        emerald: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+        red: 'bg-rose-50 border-rose-300 text-rose-900',
+        amber: 'bg-amber-50 border-amber-300 text-amber-900',
+        blue: 'bg-blue-50 border-blue-200 text-blue-900',
+        slate: 'bg-slate-50 border-slate-200 text-slate-800'
+      }[u.level];
+      const badgeCls = {
+        emerald: 'bg-emerald-600 text-white',
+        red: 'bg-rose-600 text-white',
+        amber: 'bg-amber-500 text-white',
+        blue: 'bg-blue-600 text-white',
+        slate: 'bg-slate-600 text-white'
+      }[u.level];
+      return `
+        <div class="rounded-2xl border p-3.5 sm:p-4 ${palette} flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${badgeCls}">${u.badgeText}</span>
+              <span class="text-xs font-bold">Thi ${u.name}: ${u.sessionLabel}</span>
+              <span class="text-xs font-semibold opacity-85">• Đếm ngược thi: <strong data-countdown-ms="${u.examMs}">${formatCountdownShort(u.msToExam)}</strong></span>
+              <span class="text-xs font-semibold opacity-85">• Mốc 100% (${u.safeDateStr}): <strong data-countdown-ms="${u.safeMs}">${formatCountdownShort(u.msToSafe)}</strong></span>
+            </div>
+            <p class="text-xs sm:text-sm font-medium">${u.urgencyMsg}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <div class="px-3 py-1.5 rounded-xl bg-white/80 border border-black/10 text-xs font-bold">
+              Tiến độ: ${u.pct}% / 100%
+            </div>
+            ${mSum.totalMistakeOrFlagged > 0 ? `<button onclick="openPracticeHub('${groupKey}', 'mistakes')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors">Câu hay sai / Đánh dấu sai (${mSum.totalMistakes}) →</button>` : ''}
+            ${extraBtnHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function openPracticeHub(subjectFilter = 'all', modeFilter = 'all') {
+      state.reviewFilterSubject = subjectFilter;
+      state.reviewFilterMode = modeFilter;
+      state.view = 'review';
+      toggleMobileMenu(false);
+      saveState();
+      renderAll();
+    }
+
+    function openScheduleModal() {
+      const m = document.getElementById('modalTitle');
+      const b = document.getElementById('modalBody');
+      const ov = document.getElementById('modalOverlay');
+      setModalWide(true);
+      m.textContent = 'Cài đặt lịch thi & Mốc an toàn 100%';
+      const order = ['toan', 'su', 'hoa', 'anh', 'dia', 'ly'];
+      b.innerHTML = `
+        <div class="space-y-4">
+          <p class="text-xs sm:text-sm text-slate-600">Mốc an toàn <strong>100%</strong> được tự động đặt vào <strong>23:59 ngày trước ngày thi 1 ngày</strong>. Bạn có thể chỉnh giờ/ngày thi từng môn bên dưới nếu lịch có thay đổi.</p>
+          <div class="space-y-2.5">
+            ${order.map(k => {
+              const sch = (state.examSchedule && state.examSchedule[k]) || DEFAULT_EXAM_SCHEDULE[k];
+              const dtVal = sch.examDate.slice(0, 16);
+              return `
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="sm:col-span-3 font-bold text-sm text-slate-900">${sch.name}</div>
+                  <div class="sm:col-span-5">
+                    <label class="block text-[11px] text-slate-500 mb-0.5">Ngày & giờ thi</label>
+                    <input type="datetime-local" id="schDate_${k}" value="${dtVal}" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg" />
+                  </div>
+                  <div class="sm:col-span-4">
+                    <label class="block text-[11px] text-slate-500 mb-0.5">Nhãn buổi thi</label>
+                    <input type="text" id="schLabel_${k}" value="${escapeHtml(sch.sessionLabel)}" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg" />
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div class="flex flex-wrap justify-between gap-2 pt-2">
+            <button onclick="resetScheduleModal()" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Khôi phục lịch mặc định</button>
+            <div class="flex gap-2">
+              <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50">Huỷ</button>
+              <button onclick="saveScheduleModal()" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Lưu lịch thi</button>
+            </div>
+          </div>
+        </div>
+      `;
+      ov.classList.remove('hidden'); ov.classList.add('flex');
+    }
+
+    function saveScheduleModal() {
+      const order = ['toan', 'su', 'hoa', 'anh', 'dia', 'ly'];
+      order.forEach(k => {
+        const dtEl = document.getElementById(`schDate_${k}`);
+        const lbEl = document.getElementById(`schLabel_${k}`);
+        if (dtEl && dtEl.value) {
+          state.examSchedule[k].examDate = `${dtEl.value}:00+07:00`;
+        }
+        if (lbEl && lbEl.value.trim()) {
+          state.examSchedule[k].sessionLabel = lbEl.value.trim();
+        }
+      });
+      saveState(); closeModal(); renderAll();
+      showToast('Đã cập nhật lịch thi & mốc an toàn 100%!');
+    }
+
+    function resetScheduleModal() {
+      state.examSchedule = cloneDefaultSchedule();
+      saveState(); closeModal(); renderAll();
+      showToast('Đã khôi phục lịch thi mặc định!');
+    }
+
+    let countdownTickerStarted = false;
+    function startCountdownTicker() {
+      if (countdownTickerStarted) return;
+      countdownTickerStarted = true;
+      setInterval(() => {
+        const now = Date.now();
+        document.querySelectorAll('[data-countdown-ms]').forEach(el => {
+          const target = Number(el.getAttribute('data-countdown-ms'));
+          if (!isNaN(target)) el.textContent = formatCountdownShort(target - now);
+        });
+      }, 1000);
+    }
+
+    function getDatasetWrongAndFlagged(subId) {
+      const d = SUBJECT_DATASETS[subId];
+      const p = state.progress[subId] || createEmptySubjectProgress();
+      ensureWrongCounts(subId, p);
+      const st = getSubjectStats(subId);
+      const wc = p.wrongCounts;
+      const items = [];
+
+      const pushItem = (type, q, idx, isCurWrong, isFlagged, wrongCount) => {
+        const isEverWrong = isCurWrong || wrongCount > 0;
+        if (!isEverWrong && !isFlagged) return;
+        items.push({
+          subId,
+          subTitle: d.title,
+          groupKey: getSubjectGroupKey(subId),
+          type,
+          idx,
+          q,
+          isCurWrong,
+          isFlagged,
+          isEverWrong,
+          wrongCount: Math.max(wrongCount, isCurWrong ? 1 : 0),
+          isFlaggedAndWrong: isFlagged && isEverWrong
+        });
+      };
+
+      (d.mc || []).forEach((q, idx) => {
+        pushItem('mc', q, idx, st.mcWrongIds.includes(q.id), !!(p.flaggedMc && p.flaggedMc[q.id]), (wc.mc && wc.mc[q.id]) || 0);
+      });
+      (d.tf || []).forEach((q, idx) => {
+        pushItem('tf', q, idx, st.tfWrongIds.includes(q.id), !!(p.flaggedTf && p.flaggedTf[q.id]), (wc.tf && wc.tf[q.id]) || 0);
+      });
+      (d.sa || []).forEach((q, idx) => {
+        pushItem('sa', q, idx, st.saWrongIds.includes(q.id), !!(p.flaggedSa && p.flaggedSa[q.id]), (wc.sa && wc.sa[q.id]) || 0);
+      });
+
+      return items;
+    }
+
+    function getSubjectGroupMistakeSummary(groupKey) {
+      const ids = getGroupDatasetIds(groupKey);
+      let flaggedWrong = 0, totalMistakes = 0, totalFlagged = 0, totalMistakeOrFlagged = 0;
+      ids.forEach(id => {
+        const items = getDatasetWrongAndFlagged(id);
+        items.forEach(it => {
+          totalMistakeOrFlagged++;
+          if (it.isFlaggedAndWrong) flaggedWrong++;
+          if (it.isEverWrong) totalMistakes++;
+          if (it.isFlagged) totalFlagged++;
+        });
+      });
+      return { flaggedWrong, totalMistakes, totalFlagged, totalMistakeOrFlagged };
+    }
+
+    function recordWrongAttempt(subId, type, qId, isWrong) {
+      if (!isWrong) return;
+      const p = state.progress[subId] || createEmptySubjectProgress();
+      ensureWrongCounts(subId, p);
+      p.wrongCounts[type][qId] = (p.wrongCounts[type][qId] || 0) + 1;
+    }
+
     function renderDashboard() {
       const all = getOverallStats();
+      const urgencies = ['toan', 'su', 'hoa', 'anh', 'dia', 'ly'].map(k => getScheduleUrgency(k)).sort((a, b) => a.examMs - b.examMs);
+      const urgentCount = urgencies.filter(u => u.pct < 100 && (u.level === 'red' || u.level === 'amber')).length;
+
+      const scheduleRowsHtml = urgencies.map(u => {
+        const barCls = u.pct >= 100 ? 'bg-emerald-500' : (u.level === 'red' ? 'bg-rose-500' : (u.level === 'amber' ? 'bg-amber-500' : 'bg-blue-600'));
+        const pillCls = u.pct >= 100 ? 'bg-emerald-100 text-emerald-800' : (u.level === 'red' ? 'bg-rose-100 text-rose-800' : (u.level === 'amber' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'));
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-sm text-slate-900">${u.name}</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${pillCls}">${u.badgeText}</span>
+                <span class="text-xs text-slate-500">${u.sessionLabel}</span>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-1">
+                Thi: <strong class="text-slate-800" data-countdown-ms="${u.examMs}">${formatCountdownShort(u.msToExam)}</strong>
+                • Mốc an toàn 100% (23:59 ${u.safeDateStr}): <strong class="text-rose-700" data-countdown-ms="${u.safeMs}">${formatCountdownShort(u.msToSafe)}</strong>
+              </p>
+            </div>
+            <div class="sm:w-52 shrink-0">
+              <div class="flex items-center justify-between text-[11px] font-semibold mb-1">
+                <span class="text-slate-600">${u.doneTotal}/${u.totalQuestions} câu</span>
+                <span class="${u.pct >= 100 ? 'text-emerald-600' : 'text-rose-600'}">${u.pct}% / 100%</span>
+              </div>
+              <div class="h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full ${barCls} rounded-full transition-all duration-300" style="width:${u.pct}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
       const cardsHtml = SUBJECTS.map(sub => {
         const tagsHtml = sub.tags.map(t => `<span class="inline-block text-[11px] font-medium px-2.5 py-1 rounded-lg ${sub.ready ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'}">${t}</span>`).join('');
-        if (sub.ready) {
-          const st = sub.id === 'toan' ? all.toan : (sub.id === 'ly' ? all.ly : (sub.id === 'hoa' ? all.hoa : (sub.id === 'anh' ? all.anh : getSubjectStats(sub.id))));
-          const onClickFn = sub.isFolderSubject ? (sub.folderAction || `openPhysicsFolders()`) : `openSubject('${sub.id}')`;
-          return `
-            <div class="bg-white rounded-2xl border border-blue-200 p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
-              <div>
-                <div class="flex items-start justify-between gap-3">
-                  <div class="flex items-center gap-3">
-                    <div class="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-200">${sub.icon}</div>
-                    <div>
-                      <h3 class="font-bold text-slate-900 text-base">${sub.name}</h3>
-                      <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Sẵn sàng ôn tập
-                      </span>
-                    </div>
-                  </div>
-                  <span class="text-sm font-bold text-blue-600">${st.pct}%</span>
-                </div>
-                <div class="mt-4">
-                  <div class="flex justify-between text-xs text-slate-500 mb-1.5">
-                    <span>Tiến độ: ${st.doneTotal}/${st.totalQuestions} câu</span>
-                    <span>Đúng TN: ${st.mcCorrect}/${st.mcDone}</span>
-                  </div>
-                  <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: ${st.pct}%"></div>
-                  </div>
-                </div>
-                <div class="mt-3.5 flex flex-wrap gap-1.5">${tagsHtml}</div>
-              </div>
-              <button onclick="${onClickFn}" class="mt-5 w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2">
-                <span>${sub.isFolderSubject ? 'Mở thư mục đề' : (st.doneTotal > 0 ? 'Tiếp tục ôn tập' : 'Bắt đầu ôn ngay')}</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
-              </button>
-            </div>
-          `;
-        }
+        const st = sub.id === 'toan' ? all.toan : (sub.id === 'ly' ? all.ly : (sub.id === 'hoa' ? all.hoa : (sub.id === 'anh' ? all.anh : getSubjectStats(sub.id))));
+        const u = getScheduleUrgency(sub.id);
+        const mSum = getSubjectGroupMistakeSummary(sub.id);
+        const onClickFn = sub.isFolderSubject ? (sub.folderAction || `openPhysicsFolders()`) : `openSubject('${sub.id}')`;
+        const borderCls = u.pct >= 100 ? 'border-emerald-300' : (u.level === 'red' ? 'border-rose-300' : 'border-blue-200');
+        const badgeCls = u.pct >= 100 ? 'bg-emerald-50 text-emerald-700' : (u.level === 'red' ? 'bg-rose-50 text-rose-700' : (u.level === 'amber' ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-700'));
         return `
-          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 hover:border-blue-200 transition-all flex flex-col justify-between">
+          <div class="bg-white rounded-2xl border ${borderCls} p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
             <div>
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3">
-                  <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">${sub.icon}</div>
+                  <div class="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-200">${sub.icon}</div>
                   <div>
                     <h3 class="font-bold text-slate-900 text-base">${sub.name}</h3>
-                    <span class="text-[11px] font-medium text-slate-400">Chờ thêm đề</span>
+                    <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md mt-0.5 ${badgeCls}">${u.sessionLabel}</span>
                   </div>
                 </div>
-                <span class="text-xs font-semibold text-slate-400">0%</span>
+                <span class="text-sm font-bold ${u.pct >= 100 ? 'text-emerald-600' : 'text-blue-600'}">${st.pct}%</span>
               </div>
-              <p class="mt-3 text-xs text-slate-500 leading-relaxed">${sub.desc}</p>
-              <div class="mt-3.5 flex flex-wrap gap-1.5">${tagsHtml}</div>
+              <div class="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-[11px] space-y-1">
+                <div class="flex justify-between">
+                  <span class="text-slate-500">Mốc an toàn 100% (${u.safeDateStr}):</span>
+                  <strong class="text-rose-600" data-countdown-ms="${u.safeMs}">${formatCountdownShort(u.msToSafe)}</strong>
+                </div>
+                <p class="text-slate-600 leading-snug">${u.urgencyMsg}</p>
+              </div>
+              <div class="mt-3">
+                <div class="flex justify-between text-xs text-slate-500 mb-1.5">
+                  <span>Tiến độ: ${st.doneTotal}/${st.totalQuestions} câu</span>
+                  <span>Đúng TN: ${st.mcCorrect}/${st.mcDone}</span>
+                </div>
+                <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full ${u.pct >= 100 ? 'bg-emerald-500' : (u.level === 'red' ? 'bg-rose-500' : 'bg-blue-600')} rounded-full transition-all duration-300" style="width: ${st.pct}%"></div>
+                </div>
+              </div>
+              <div class="mt-3 flex flex-wrap gap-1.5">${tagsHtml}</div>
             </div>
-            <button onclick="openPendingSubjectModal('Môn ${sub.name}')" class="mt-5 w-full py-2 px-4 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 hover:border-blue-200 text-sm font-medium rounded-xl transition-colors">
-              Chờ cập nhật tài liệu
-            </button>
+            <div class="mt-4 space-y-2">
+              <button onclick="${onClickFn}" class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2">
+                <span>${sub.isFolderSubject ? 'Mở thư mục đề' : (st.doneTotal > 0 ? 'Tiếp tục ôn tập' : 'Bắt đầu ôn ngay')}</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+              </button>
+              ${mSum.totalMistakeOrFlagged > 0 ? `<button onclick="openPracticeHub('${sub.id}', 'mistakes')" class="w-full py-1.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition-colors">Câu hay sai / Đánh dấu sai (${mSum.totalMistakes})</button>` : ''}
+            </div>
           </div>
         `;
       }).join('');
@@ -18791,9 +19158,13 @@
         <div class="space-y-6">
           <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
             <div>
-              <span class="inline-block text-xs font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg mb-2">Kế hoạch ôn thi Cuối Kì 1</span>
+              <span class="inline-block text-xs font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg mb-2">Kế hoạch ôn thi Cuối Kì 1 • Mốc an toàn 100% trước thi 1 ngày</span>
               <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Hôm nay ôn môn gì nào?</h2>
-              <p class="mt-1 text-sm text-slate-500">Đã sẵn sàng <strong class="text-slate-700">Toán (14 đề)</strong>, <strong class="text-slate-700">Vật Lý (12 đề)</strong>, <strong class="text-slate-700">Hoá Học (6 đề)</strong>, <strong class="text-slate-700">Tiếng Anh (9 mục)</strong>, <strong class="text-slate-700">Lịch Sử (54 câu)</strong> và <strong class="text-slate-700">Địa Lí (71 câu)</strong>. Chọn môn học bên dưới để bắt đầu ôn luyện nhé!</p>
+              <p class="mt-1 text-sm text-slate-500">Đã sẵn sàng <strong class="text-slate-700">Toán (15 đề)</strong>, <strong class="text-slate-700">Vật Lý (12 đề)</strong>, <strong class="text-slate-700">Hoá Học (6 đề)</strong>, <strong class="text-slate-700">Tiếng Anh (9 mục)</strong>, <strong class="text-slate-700">Lịch Sử (54 câu)</strong> và <strong class="text-slate-700">Địa Lí (71 câu)</strong>.</p>
+              <div class="mt-3 flex flex-wrap gap-2">
+                <button onclick="openPracticeHub('all', 'all')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors shadow-sm">Luyện tập tổng hợp (${all.reviewCount} câu sai & đánh dấu) →</button>
+                <button onclick="openScheduleModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">Chỉnh lịch thi & Deadline</button>
+              </div>
             </div>
             <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 min-w-[220px] shrink-0">
               <div class="flex items-center justify-between text-xs font-medium text-slate-600 mb-1.5">
@@ -18805,6 +19176,17 @@
               </div>
               <p class="mt-2 text-[11px] text-slate-500">Đã hoàn thành ${all.done}/${all.total} câu</p>
             </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border ${urgentCount > 0 ? 'border-rose-200' : 'border-slate-200'} p-4 sm:p-5 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm sm:text-base font-bold text-slate-900">Đếm ngược ngày thi & Mốc an toàn 100%</h3>
+                <p class="text-xs text-slate-500">Bắt buộc hoàn thành <strong>100%</strong> tiến độ mỗi môn vào <strong>23:59 ngày trước khi thi 1 ngày</strong>.</p>
+              </div>
+              <button onclick="openScheduleModal()" class="text-xs font-semibold text-blue-600 hover:text-blue-700">Cài đặt lịch thi</button>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5">${scheduleRowsHtml}</div>
           </div>
 
           <div>
@@ -18910,19 +19292,38 @@
     function toggleInstantCheck() { state.instantCheck = !state.instantCheck; saveState(); renderAll(true); }
     function toggleScrollMode() { state.scrollMode = !state.scrollMode; saveState(); renderAll(); }
 
+    function isMcWrongById(subId, qId, letter) {
+      const q = (SUBJECT_DATASETS[subId].mc || []).find(x => x.id === qId);
+      return q ? letter !== q.answer : false;
+    }
+    function isTfWrongById(subId, qId, ansObj) {
+      const q = (SUBJECT_DATASETS[subId].tf || []).find(x => x.id === qId);
+      if (!q || !ansObj) return false;
+      return q.statements.some(st => ansObj[st.key] !== undefined && ansObj[st.key] !== st.answer);
+    }
+    function isSaWrongById(subId, qId, val) {
+      const q = (SUBJECT_DATASETS[subId].sa || []).find(x => x.id === qId);
+      return q ? !isSaCorrect(q, val) : false;
+    }
+
     function selectMcOption(qId, letter) {
       const p = curProg();
       if (p.tab === 'exam' && p.examSubmitted) return;
       p.examAttemptRecorded = false;
       p.mcAnswers[qId] = letter;
-      if (p.tab !== 'exam' && state.instantCheck) p.mcChecked[qId] = true;
+      if (p.tab !== 'exam' && state.instantCheck) {
+        p.mcChecked[qId] = true;
+        recordWrongAttempt(state.activeSubject, 'mc', qId, isMcWrongById(state.activeSubject, qId, letter));
+      }
       saveState(); renderAll(true);
     }
 
     function checkMcQuestion(qId) {
       const p = curProg();
       if (!p.mcAnswers[qId]) { showToast('Hãy chọn một đáp án trước khi kiểm tra!'); return; }
-      p.mcChecked[qId] = true; saveState(); renderAll(true);
+      p.mcChecked[qId] = true;
+      recordWrongAttempt(state.activeSubject, 'mc', qId, isMcWrongById(state.activeSubject, qId, p.mcAnswers[qId]));
+      saveState(); renderAll(true);
     }
 
     function selectTfStatement(qId, key, val) {
@@ -18931,7 +19332,10 @@
       p.examAttemptRecorded = false;
       if (!p.tfAnswers[qId]) p.tfAnswers[qId] = {};
       p.tfAnswers[qId][key] = val;
-      if (p.tab !== 'exam' && state.instantCheck && Object.keys(p.tfAnswers[qId]).length === 4) p.tfChecked[qId] = true;
+      if (p.tab !== 'exam' && state.instantCheck && Object.keys(p.tfAnswers[qId]).length === 4) {
+        p.tfChecked[qId] = true;
+        recordWrongAttempt(state.activeSubject, 'tf', qId, isTfWrongById(state.activeSubject, qId, p.tfAnswers[qId]));
+      }
       saveState(); renderAll(true);
     }
 
@@ -18939,7 +19343,9 @@
       const p = curProg();
       const ans = p.tfAnswers[qId] || {};
       if (Object.keys(ans).length === 0) { showToast('Hãy chọn Đúng hoặc Sai cho ít nhất 1 ý!'); return; }
-      p.tfChecked[qId] = true; saveState(); renderAll(true);
+      p.tfChecked[qId] = true;
+      recordWrongAttempt(state.activeSubject, 'tf', qId, isTfWrongById(state.activeSubject, qId, ans));
+      saveState(); renderAll(true);
     }
 
     function updateSaInput(qId, val) { const p = curProg(); p.examAttemptRecorded = false; p.saAnswers[qId] = val; saveState(); }
@@ -18948,7 +19354,9 @@
       const inputEl = document.getElementById(`saInput_${qId}`);
       if (inputEl) p.saAnswers[qId] = inputEl.value;
       if (!p.saAnswers[qId] || p.saAnswers[qId].trim() === '') { showToast('Hãy nhập kết quả trước khi kiểm tra!'); return; }
-      p.saChecked[qId] = true; saveState(); renderAll(true);
+      p.saChecked[qId] = true;
+      recordWrongAttempt(state.activeSubject, 'sa', qId, isSaWrongById(state.activeSubject, qId, p.saAnswers[qId]));
+      saveState(); renderAll(true);
     }
 
     function toggleEssaySolution(qId) {
@@ -19285,9 +19693,9 @@
       stopExamTimer();
       const d = curData(), p = curProg();
       p.examSubmitted = true;
-      (d.mc || []).forEach(q => { if (p.mcAnswers[q.id]) p.mcChecked[q.id] = true; });
-      (d.tf || []).forEach(q => { if (p.tfAnswers[q.id]) p.tfChecked[q.id] = true; });
-      (d.sa || []).forEach(q => { if (p.saAnswers[q.id]) p.saChecked[q.id] = true; });
+      (d.mc || []).forEach(q => { if (p.mcAnswers[q.id]) { p.mcChecked[q.id] = true; recordWrongAttempt(state.activeSubject, 'mc', q.id, p.mcAnswers[q.id] !== q.answer); } });
+      (d.tf || []).forEach(q => { if (p.tfAnswers[q.id]) { p.tfChecked[q.id] = true; recordWrongAttempt(state.activeSubject, 'tf', q.id, isTfWrongById(state.activeSubject, q.id, p.tfAnswers[q.id])); } });
+      (d.sa || []).forEach(q => { if (p.saAnswers[q.id] && p.saAnswers[q.id].trim() !== '') { p.saChecked[q.id] = true; recordWrongAttempt(state.activeSubject, 'sa', q.id, !isSaCorrect(q, p.saAnswers[q.id])); } });
       const st = getSubjectStats(state.activeSubject);
       if (!Array.isArray(p.attempts)) p.attempts = [];
       if (st.doneTotal > 0 && !p.examAttemptRecorded) {
@@ -19694,7 +20102,9 @@
         return `<button onclick="setSubjectTab('${id}')" class="px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-sm font-semibold transition-colors text-center whitespace-nowrap ${active ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}"><span class="sm:hidden">${shortLabel}</span><span class="hidden sm:inline">${label}</span></button>`;
       };
       const flagCount = (d.mc || []).filter(q => p.flaggedMc && p.flaggedMc[q.id]).length + (d.tf || []).filter(q => p.flaggedTf && p.flaggedTf[q.id]).length + (d.sa || []).filter(q => p.flaggedSa && p.flaggedSa[q.id]).length;
-      const tabCount = 1 + (hasTf ? 1 : 0) + (hasSa ? 1 : 0) + (hasEssay ? 1 : 0) + 2;
+      const mistakeItems = getDatasetWrongAndFlagged(state.activeSubject).filter(it => it.isEverWrong || it.isFlaggedAndWrong);
+      const tabCount = 1 + (hasTf ? 1 : 0) + (hasSa ? 1 : 0) + (hasEssay ? 1 : 0) + 3;
+      const groupKey = getSubjectGroupKey(state.activeSubject);
 
       return `
         <div class="space-y-3 sm:space-y-4">
@@ -19702,6 +20112,7 @@
           ${isMath ? `<button onclick="openMathFolders()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50">← Thư mục Toán</button>` : ''}
           ${isChem ? `<button onclick="openChemFolders()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50">← Thư mục Hoá Học</button>` : ''}
           ${isEnglish ? `<button onclick="openEnglishFolders()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50">← Thư mục Tiếng Anh</button>` : ''}
+          ${renderUrgencyStrip(groupKey)}
           <div class="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div class="grid grid-cols-${Math.min(4, tabCount)} sm:flex items-center gap-1 sm:gap-1.5 flex-wrap">
               ${tabBtn('mc', `Phần I: Trắc nghiệm (${d.mc.length})`, `Phần I (${d.mc.length})`)}
@@ -19710,6 +20121,7 @@
               ${hasEssay ? tabBtn('essay', `Tự luận (${d.essay.length})`, `Tự luận`) : ''}
               ${tabBtn('exam', 'Thi thử & Nộp bài', 'Thi thử')}
               ${tabBtn('flagged', `Đã đánh dấu (${flagCount})`, `Đánh dấu (${flagCount})`)}
+              ${tabBtn('mistakes', `Hay sai / Đánh dấu sai (${mistakeItems.length})`, `Hay sai (${mistakeItems.length})`)}
             </div>
             <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 px-1">
               <label class="flex items-center gap-1.5 cursor-pointer text-xs font-medium text-slate-600 select-none">
@@ -19729,7 +20141,7 @@
               </button>
             </div>
           </div>
-          ${p.tab === 'mc' ? renderMcView() : (p.tab === 'tf' && hasTf ? renderTfView() : (p.tab === 'sa' && hasSa ? renderSaView() : (p.tab === 'essay' && hasEssay ? renderEssayView() : (p.tab === 'flagged' ? renderSubjectFlaggedView() : renderExamView()))))}
+          ${p.tab === 'mc' ? renderMcView() : (p.tab === 'tf' && hasTf ? renderTfView() : (p.tab === 'sa' && hasSa ? renderSaView() : (p.tab === 'essay' && hasEssay ? renderEssayView() : (p.tab === 'flagged' ? renderSubjectFlaggedView() : (p.tab === 'mistakes' ? renderSubjectMistakesView() : renderExamView())))))}
         </div>
       `;
     }
@@ -19804,31 +20216,251 @@
       `;
     }
 
+    function practiceSelectMc(subId, qId, letter) {
+      const p = state.progress[subId] || (state.progress[subId] = createEmptySubjectProgress());
+      ensureWrongCounts(subId, p);
+      p.mcAnswers[qId] = letter;
+      p.mcChecked[qId] = true;
+      recordWrongAttempt(subId, 'mc', qId, isMcWrongById(subId, qId, letter));
+      saveState(); renderAll(true);
+    }
+
+    function practiceSelectTf(subId, qId, key, val) {
+      const p = state.progress[subId] || (state.progress[subId] = createEmptySubjectProgress());
+      ensureWrongCounts(subId, p);
+      if (!p.tfAnswers[qId]) p.tfAnswers[qId] = {};
+      p.tfAnswers[qId][key] = val;
+      if (Object.keys(p.tfAnswers[qId]).length === 4) {
+        p.tfChecked[qId] = true;
+        recordWrongAttempt(subId, 'tf', qId, isTfWrongById(subId, qId, p.tfAnswers[qId]));
+      }
+      saveState(); renderAll(true);
+    }
+
+    function practiceCheckTf(subId, qId) {
+      const p = state.progress[subId] || (state.progress[subId] = createEmptySubjectProgress());
+      ensureWrongCounts(subId, p);
+      const ans = p.tfAnswers[qId] || {};
+      if (Object.keys(ans).length === 0) { showToast('Hãy chọn Đúng hoặc Sai cho ít nhất 1 ý!'); return; }
+      p.tfChecked[qId] = true;
+      recordWrongAttempt(subId, 'tf', qId, isTfWrongById(subId, qId, ans));
+      saveState(); renderAll(true);
+    }
+
+    function practiceUpdateSa(subId, qId, val) {
+      const p = state.progress[subId] || (state.progress[subId] = createEmptySubjectProgress());
+      p.saAnswers[qId] = val;
+      saveState();
+    }
+
+    function practiceCheckSa(subId, qId, inputDomId) {
+      const p = state.progress[subId] || (state.progress[subId] = createEmptySubjectProgress());
+      ensureWrongCounts(subId, p);
+      const el = document.getElementById(inputDomId);
+      if (el) p.saAnswers[qId] = el.value;
+      if (!p.saAnswers[qId] || p.saAnswers[qId].trim() === '') { showToast('Hãy nhập kết quả trước khi kiểm tra!'); return; }
+      p.saChecked[qId] = true;
+      recordWrongAttempt(subId, 'sa', qId, isSaWrongById(subId, qId, p.saAnswers[qId]));
+      saveState(); renderAll(true);
+    }
+
+    function practiceToggleFlag(subId, type, qId) {
+      const p = state.progress[subId] || (state.progress[subId] = createEmptySubjectProgress());
+      if (type === 'mc') p.flaggedMc[qId] = !p.flaggedMc[qId];
+      else if (type === 'tf') p.flaggedTf[qId] = !p.flaggedTf[qId];
+      else p.flaggedSa[qId] = !p.flaggedSa[qId];
+      saveState(); renderAll(true);
+    }
+
+    function renderPracticeItemCard(it, domPrefix = 'prac') {
+      const subId = it.subId, q = it.q;
+      const p = state.progress[subId] || createEmptySubjectProgress();
+      const typeLabel = it.type === 'mc' ? 'Trắc nghiệm' : (it.type === 'tf' ? 'Đúng / Sai' : 'Trả lời ngắn');
+      const badges = [
+        `<span class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700">${escapeHtml(it.subTitle)} • ${typeLabel} - Câu ${it.idx + 1}</span>`,
+        it.isFlaggedAndWrong ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-rose-600 text-white">Đánh dấu nhưng vẫn sai</span>` : '',
+        it.wrongCount > 0 ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">Sai ${it.wrongCount} lần</span>` : '',
+        it.isFlagged ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">★ Đã đánh dấu</span>` : ''
+      ].filter(Boolean).join(' ');
+
+      let bodyHtml = '';
+      if (it.type === 'mc') {
+        const userAns = p.mcAnswers[q.id], isChecked = !!p.mcChecked[q.id];
+        const optsHtml = ['A', 'B', 'C', 'D'].map(letter => {
+          const text = q.options[letter] || '', selected = userAns === letter, isCorrectAns = q.answer === letter;
+          let cls = 'border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 text-slate-700', badgeCls = 'bg-slate-100 text-slate-600';
+          if (isChecked) {
+            if (isCorrectAns) { cls = 'border-emerald-500 bg-emerald-50/70 text-emerald-900 font-medium'; badgeCls = 'bg-emerald-600 text-white'; }
+            else if (selected && !isCorrectAns) { cls = 'border-red-400 bg-red-50/70 text-red-900'; badgeCls = 'bg-red-500 text-white'; }
+          } else if (selected) { cls = 'border-blue-600 bg-blue-50 text-blue-900 font-medium'; badgeCls = 'bg-blue-600 text-white'; }
+          return `<button onclick="practiceSelectMc('${subId}', ${q.id}, '${letter}')" class="w-full text-left p-2.5 sm:p-3 rounded-xl border transition-all flex items-start gap-2.5 ${cls}"><span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${badgeCls}">${letter}</span><span class="text-xs sm:text-sm leading-relaxed">${fmtMath(text)}</span></button>`;
+        }).join('');
+        bodyHtml = `
+          <div class="text-sm sm:text-[15px] font-medium text-slate-900 leading-relaxed whitespace-pre-line">${fmtMath(q.question)}</div>
+          ${q.image ? `<div><img src="${q.image}" alt="Hình minh họa" class="max-w-full max-h-60 rounded-xl border border-slate-200 bg-white p-1 object-contain" /></div>` : ''}
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${optsHtml}</div>
+          ${isChecked && q.explanation ? `<div class="p-3 rounded-xl bg-blue-50/80 border border-blue-200 text-xs text-blue-900 leading-relaxed"><strong>Giải thích:</strong> ${fmtMath(q.explanation)}</div>` : ''}
+        `;
+      } else if (it.type === 'tf') {
+        const userAns = p.tfAnswers[q.id] || {}, isChecked = !!p.tfChecked[q.id];
+        const stmtsHtml = q.statements.map(st => {
+          const picked = userAns[st.key];
+          const trueCls = picked === true ? (isChecked ? (st.answer === true ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-red-500 text-white border-red-500') : 'bg-blue-600 text-white border-blue-600') : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+          const falseCls = picked === false ? (isChecked ? (st.answer === false ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-red-500 text-white border-red-500') : 'bg-blue-600 text-white border-blue-600') : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+          return `
+            <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1.5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <p class="text-xs sm:text-sm text-slate-800"><strong class="text-blue-700">${st.key})</strong> ${fmtMath(st.text)}</p>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="practiceSelectTf('${subId}', ${q.id}, '${st.key}', true)" class="px-3 py-1 rounded-lg border text-xs font-semibold ${trueCls}">Đúng</button>
+                  <button onclick="practiceSelectTf('${subId}', ${q.id}, '${st.key}', false)" class="px-3 py-1 rounded-lg border text-xs font-semibold ${falseCls}">Sai</button>
+                </div>
+              </div>
+              ${isChecked ? `<p class="text-[11px] px-2.5 py-1.5 rounded-lg ${picked === st.answer ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}">Đáp án: <strong>${st.answer ? 'Đúng' : 'Sai'}</strong>. ${fmtMath(st.explanation || '')}</p>` : ''}
+            </div>
+          `;
+        }).join('');
+        bodyHtml = `
+          <div class="text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-line">${fmtMath(q.passage)}</div>
+          ${q.image ? `<div><img src="${q.image}" alt="Hình minh họa" class="max-w-full max-h-60 rounded-xl border border-slate-200 bg-white p-1 object-contain" /></div>` : ''}
+          <div class="space-y-2">${stmtsHtml}</div>
+          ${!isChecked ? `<button onclick="practiceCheckTf('${subId}', ${q.id})" class="px-3.5 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Kiểm tra Đúng/Sai</button>` : ''}
+        `;
+      } else {
+        const userVal = p.saAnswers[q.id] || '', isChecked = !!p.saChecked[q.id], ok = isChecked && isSaCorrect(q, userVal);
+        const inputDomId = `${domPrefix}_sa_${subId}_${q.id}`;
+        bodyHtml = `
+          <div class="text-sm sm:text-[15px] font-medium text-slate-900 leading-relaxed whitespace-pre-line">${fmtMath(q.question)}</div>
+          ${q.image ? `<div><img src="${q.image}" alt="Hình minh họa" class="max-w-full max-h-60 rounded-xl border border-slate-200 bg-white p-1 object-contain" /></div>` : ''}
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="${inputDomId}" type="text" value="${escapeHtml(userVal)}" oninput="practiceUpdateSa('${subId}', ${q.id}, this.value)" placeholder="Nhập đáp án..." class="w-44 px-3 py-2 text-sm border rounded-xl ${isChecked ? (ok ? 'border-emerald-500 bg-emerald-50' : 'border-red-400 bg-red-50') : 'border-slate-300 bg-white'}" />
+            ${q.unit ? `<span class="text-xs font-semibold text-slate-600">${q.unit}</span>` : ''}
+            <button onclick="practiceCheckSa('${subId}', ${q.id}, '${inputDomId}')" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Kiểm tra</button>
+          </div>
+          ${isChecked ? `<div class="p-3 rounded-xl border text-xs ${ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}"><p class="font-bold">${ok ? 'Chính xác!' : `Chưa đúng. Đáp án chuẩn: ${q.answer} ${q.unit || ''}`}</p>${q.explanation ? `<p class="mt-1">${fmtMath(q.explanation)}</p>` : ''}</div>` : ''}
+        `;
+      }
+
+      return `
+        <div class="bg-white rounded-2xl border ${it.isFlaggedAndWrong ? 'border-rose-300 ring-1 ring-rose-100' : 'border-slate-200'} p-4 sm:p-5 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">${badges}</div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="practiceToggleFlag('${subId}', '${it.type}', ${q.id})" class="px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${it.isFlagged ? 'bg-amber-50 border-amber-300 text-amber-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">${it.isFlagged ? '★ Bỏ đánh dấu' : '☆ Đánh dấu'}</button>
+              <button onclick="state.progress['${subId}'].tab='${it.type}'; state.progress['${subId}'].${it.type}Index=${it.idx}; openSubject('${subId}')" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold">Mở trong đề →</button>
+            </div>
+          </div>
+          ${bodyHtml}
+        </div>
+      `;
+    }
+
+    function renderSubjectMistakesView() {
+      const items = getDatasetWrongAndFlagged(state.activeSubject);
+      const flaggedAndWrong = items.filter(it => it.isFlaggedAndWrong);
+      const frequentWrong = items.filter(it => it.isEverWrong && !it.isFlaggedAndWrong).sort((a, b) => b.wrongCount - a.wrongCount);
+
+      if (flaggedAndWrong.length === 0 && frequentWrong.length === 0) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-sm">
+            <h3 class="text-base font-bold text-slate-900">Chưa có câu hay sai hoặc đánh dấu vẫn sai trong đề này</h3>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-md mx-auto">Các câu bạn từng làm sai hoặc câu đã đánh dấu nhưng vẫn làm sai sẽ tự động tổng hợp tại đây để bạn luyện lại.</p>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-5">
+          ${flaggedAndWrong.length > 0 ? `
+            <div class="space-y-3">
+              <div class="flex items-center justify-between px-1">
+                <h3 class="text-sm font-bold text-rose-700">Đã đánh dấu nhưng vẫn sai (${flaggedAndWrong.length} câu)</h3>
+              </div>
+              ${flaggedAndWrong.map(it => renderPracticeItemCard(it, 'subm')).join('')}
+            </div>
+          ` : ''}
+          ${frequentWrong.length > 0 ? `
+            <div class="space-y-3">
+              <div class="flex items-center justify-between px-1">
+                <h3 class="text-sm font-bold text-slate-800">Các câu hay sai / Từng sai (${frequentWrong.length} câu)</h3>
+              </div>
+              ${frequentWrong.map(it => renderPracticeItemCard(it, 'subm')).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function setReviewFilters(subFilter, modeFilter) {
+      if (subFilter !== null) state.reviewFilterSubject = subFilter;
+      if (modeFilter !== null) state.reviewFilterMode = modeFilter;
+      saveState(); renderAll();
+    }
+
     function renderReviewView() {
-      const items = [];
-      const labels = { su: 'Sử', dia: 'Địa', mdc_2025_2026: 'Lý 25-26', mdc_2024_2025: 'Lý 24-25', mdc_2023_2024: 'Lý 23-24', tn_001: 'TN 001', tn_002: 'TN 002', tn_003: 'TN 003', tn_004: 'TN 004', tn_005: 'TN 005', tn_006: 'TN 006', tn_007: 'TN 007', tn_008: 'TN 008', tn_009: 'TN 009', hoa_01: 'Hoá Đề 1', hoa_02: 'Hoá Đề 2', hoa_03: 'Hoá Đề 3', hoa_04: 'Hoá Đề 4', hoa_05: 'Hoá Đề 5', hoa_06: 'Hoá Đề 6', eng_test1: 'Anh Test 1', eng_test2: 'Anh Test 2', eng_test3: 'Anh Test 3', eng_u3_prac: 'Anh U3 BT', eng_u3_test: 'Anh U3 Test', eng_u4_prac: 'Anh U4 BT', eng_u4_test: 'Anh U4 Test', eng_u5_prac: 'Anh U5 BT', eng_u5_test: 'Anh U5 Test' };
+      const allItems = [];
       ALL_DATASET_IDS.forEach(subId => {
-        const subName = labels[subId], d = SUBJECT_DATASETS[subId], p = state.progress[subId], st = getSubjectStats(subId);
-        (d.mc || []).forEach((q, idx) => {
-          const isWrong = st.mcWrongIds.includes(q.id);
-          if (isWrong || p.flaggedMc[q.id]) {
-            items.push(`<div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><div class="flex items-center gap-2 mb-1"><span class="text-xs font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">${subName} • Phần I - Câu ${q.id}</span>${isWrong ? '<span class="text-xs font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded">Làm sai</span>' : ''}${p.flaggedMc[q.id] ? '<span class="text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">Đã đánh dấu</span>' : ''}</div><p class="text-sm font-medium text-slate-800">${fmtMath(q.question)}</p><p class="text-xs text-emerald-700 mt-1">Đáp án đúng: <strong>${q.answer}. ${fmtMath(q.options[q.answer])}</strong></p></div><button onclick="state.progress['${subId}'].tab='mc'; state.progress['${subId}'].mcIndex=${idx}; openSubject('${subId}')" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold shrink-0">Làm lại →</button></div>`);
-          }
-        });
-        (d.tf || []).forEach((q, idx) => {
-          if (st.tfWrongIds.includes(q.id) || p.flaggedTf[q.id]) {
-            items.push(`<div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><span class="text-xs font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">${subName} • Phần II - Câu ${q.id}</span><p class="text-sm text-slate-700 mt-1 line-clamp-2">${fmtMath(q.passage)}</p></div><button onclick="state.progress['${subId}'].tab='tf'; state.progress['${subId}'].tfIndex=${idx}; openSubject('${subId}')" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold shrink-0">Xem lại →</button></div>`);
-          }
-        });
-        (d.sa || []).forEach((q, idx) => {
-          const isWrong = st.saWrongIds.includes(q.id);
-          if (isWrong || p.flaggedSa[q.id]) {
-            items.push(`<div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><span class="text-xs font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">${subName} • Phần III - Câu ${q.id}</span><p class="text-sm text-slate-800 mt-1">${fmtMath(q.question)}</p><p class="text-xs text-emerald-700 mt-1">Đáp án chuẩn: <strong>${q.answer} ${q.unit || ''}</strong></p></div><button onclick="state.progress['${subId}'].tab='sa'; state.progress['${subId}'].saIndex=${idx}; openSubject('${subId}')" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold shrink-0">Làm lại →</button></div>`);
-          }
-        });
+        getDatasetWrongAndFlagged(subId).forEach(it => allItems.push(it));
       });
-      if (items.length === 0) return `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center max-w-lg mx-auto"><h3 class="font-bold text-slate-900">Chưa có câu sai hoặc câu đánh dấu</h3><p class="mt-1 text-sm text-slate-500">Khi bạn làm sai hoặc bấm "Đánh dấu" ở bất kỳ môn nào, câu hỏi sẽ xuất hiện tại đây.</p></div>`;
-      return `<div class="space-y-3">${items.join('')}</div>`;
+
+      const subjectTabs = [
+        { k: 'all', label: 'Tất cả 6 môn' },
+        { k: 'toan', label: 'Toán' },
+        { k: 'su', label: 'Lịch Sử' },
+        { k: 'hoa', label: 'Hoá Học' },
+        { k: 'anh', label: 'Tiếng Anh' },
+        { k: 'dia', label: 'Địa Lí' },
+        { k: 'ly', label: 'Vật Lý' }
+      ];
+      const modeTabs = [
+        { k: 'all', label: 'Tất cả (Từng sai + Đánh dấu)' },
+        { k: 'flagged_wrong', label: 'Đánh dấu nhưng vẫn sai' },
+        { k: 'mistakes', label: 'Các câu hay sai / Từng sai' },
+        { k: 'flagged', label: 'Đã đánh dấu' }
+      ];
+
+      const subFiltered = state.reviewFilterSubject === 'all' ? allItems : allItems.filter(it => it.groupKey === state.reviewFilterSubject);
+      const filtered = subFiltered.filter(it => {
+        if (state.reviewFilterMode === 'flagged_wrong') return it.isFlaggedAndWrong;
+        if (state.reviewFilterMode === 'mistakes') return it.isEverWrong;
+        if (state.reviewFilterMode === 'flagged') return it.isFlagged;
+        return true;
+      }).sort((a, b) => (b.isFlaggedAndWrong - a.isFlaggedAndWrong) || (b.wrongCount - a.wrongCount));
+
+      const cntFlaggedWrong = subFiltered.filter(it => it.isFlaggedAndWrong).length;
+      const cntMistakes = subFiltered.filter(it => it.isEverWrong).length;
+      const cntFlagged = subFiltered.filter(it => it.isFlagged).length;
+
+      return `
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900">Luyện tập tổng hợp</h2>
+                <p class="text-xs sm:text-sm text-slate-500">Chỉ hiển thị những câu bạn <strong>từng sai</strong> ở tất cả các đề và những câu <strong>đã đánh dấu</strong> để bạn làm lại trực tiếp.</p>
+              </div>
+              <div class="flex flex-wrap gap-2 text-xs font-semibold">
+                <span class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">Đánh dấu vẫn sai: ${cntFlaggedWrong}</span>
+                <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">Từng sai: ${cntMistakes}</span>
+                <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">Đánh dấu: ${cntFlagged}</span>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${subjectTabs.map(t => `<button onclick="setReviewFilters('${t.k}', null)" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${state.reviewFilterSubject === t.k ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${t.label}</button>`).join('')}
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
+              ${modeTabs.map(m => `<button onclick="setReviewFilters(null, '${m.k}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${state.reviewFilterMode === m.k ? 'bg-rose-600 text-white' : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'}">${m.label}</button>`).join('')}
+            </div>
+          </div>
+
+          ${filtered.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center max-w-lg mx-auto">
+              <h3 class="font-bold text-slate-900">Chưa có câu nào trong bộ lọc này</h3>
+              <p class="mt-1 text-sm text-slate-500">Khi bạn làm sai hoặc bấm "Đánh dấu" ở bất kỳ đề nào, câu hỏi sẽ tự động xuất hiện ở đây để bạn luyện tập tổng hợp.</p>
+            </div>
+          ` : `<div class="space-y-3">${filtered.map(it => renderPracticeItemCard(it, 'hub')).join('')}</div>`}
+        </div>
+      `;
     }
 
     function renderStatsView() {
@@ -19836,7 +20468,7 @@
       return `
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-5"><p class="text-xs font-medium text-slate-500">Tổng tiến độ (6 môn)</p><p class="text-2xl font-bold text-blue-600 mt-1">${all.pct}%</p><p class="text-xs text-slate-400 mt-1">${all.done}/${all.total} câu</p></div>
-          <div class="bg-white rounded-2xl border border-slate-200 p-5"><p class="text-xs font-medium text-slate-500">Môn Toán (14 đề)</p><p class="text-2xl font-bold text-slate-900 mt-1">${all.toan.pct}%</p><p class="text-xs text-slate-400 mt-1">${all.toan.doneTotal}/${all.toan.totalQuestions} câu • Đúng TN: ${all.toan.mcCorrect}/${all.toan.mcDone}</p></div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5"><p class="text-xs font-medium text-slate-500">Môn Toán (15 đề)</p><p class="text-2xl font-bold text-slate-900 mt-1">${all.toan.pct}%</p><p class="text-xs text-slate-400 mt-1">${all.toan.doneTotal}/${all.toan.totalQuestions} câu • Đúng TN: ${all.toan.mcCorrect}/${all.toan.mcDone}</p></div>
           <div class="bg-white rounded-2xl border border-slate-200 p-5"><p class="text-xs font-medium text-slate-500">Môn Vật Lý (12 đề)</p><p class="text-2xl font-bold text-slate-900 mt-1">${all.ly.pct}%</p><p class="text-xs text-slate-400 mt-1">${all.ly.doneTotal}/${all.ly.totalQuestions} câu • Đúng TN: ${all.ly.mcCorrect}/${all.ly.mcDone}</p></div>
           <div class="bg-white rounded-2xl border border-slate-200 p-5"><p class="text-xs font-medium text-slate-500">Môn Hoá Học (6 đề)</p><p class="text-2xl font-bold text-slate-900 mt-1">${all.hoa.pct}%</p><p class="text-xs text-slate-400 mt-1">${all.hoa.doneTotal}/${all.hoa.totalQuestions} câu • Đúng TN: ${all.hoa.mcCorrect}/${all.hoa.mcDone}</p></div>
           <div class="bg-white rounded-2xl border border-slate-200 p-5"><p class="text-xs font-medium text-slate-500">Môn Tiếng Anh (9 mục)</p><p class="text-2xl font-bold text-slate-900 mt-1">${all.anh.pct}%</p><p class="text-xs text-slate-400 mt-1">${all.anh.doneTotal}/${all.anh.totalQuestions} câu • Đúng TN: ${all.anh.mcCorrect}/${all.anh.mcDone}</p></div>
@@ -19870,6 +20502,7 @@
 
     loadState();
     renderAll();
+    startCountdownTicker();
   </script>
 </body>
 </html>
